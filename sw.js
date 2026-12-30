@@ -1,0 +1,92 @@
+// Mude VERSION a cada publicação para renovar todo o cache.
+const VERSION = '1';
+const PREFIX = 'meu-treino-';
+const CACHE = PREFIX + VERSION;
+const NAV_TIMEOUT = 2500;
+
+const ESSENTIAL = ['./', 'index.html', 'plano.js'];
+const EXTRA = ['manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+
+const abs = (path) => new URL(path, self.registration.scope).href;
+const isShell = (url) => {
+  const clean = url.origin + url.pathname;
+  return clean === abs('./') || clean === abs('index.html');
+};
+
+// Respostas com redirected:true são recusadas em navegações: recria sem a marca.
+async function clean(res) {
+  if (!res.redirected) return res;
+  return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
+async function precache(cache, path) {
+  const res = await fetch(abs(path), { cache: 'reload' });
+  if (!res.ok) throw new Error(path + ': ' + res.status);
+  await cache.put(abs(path), await clean(res));
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.all(ESSENTIAL.map((p) => precache(cache, p)));
+    // A falta de um ícone não deve impedir o uso offline.
+    await Promise.all(EXTRA.map((p) => precache(cache, p).catch(() => {})));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter((n) => n.startsWith(PREFIX) && n !== CACHE).map((n) => caches.delete(n)));
+    await self.clients.claim();
+  })());
+});
+
+async function navigate(event, url) {
+  const cache = await caches.open(CACHE);
+
+  // redirect:'manual' deixa o próprio navegador seguir o redirecionamento.
+  const network = fetch(url.href, { cache: 'no-cache', redirect: 'manual', credentials: 'same-origin' });
+  const save = network.then(async (res) => {
+    if (res.status !== 200 || !isShell(url)) return;
+    const copy = res.clone();
+    await Promise.all([cache.put(abs('./'), res.clone()), cache.put(abs('index.html'), copy)]);
+  });
+  event.waitUntil(save.catch(() => {}));
+
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(resolve, NAV_TIMEOUT, null); });
+  const res = await Promise.race([network.catch(() => null), timeout]);
+  clearTimeout(timer);
+  if (res && (res.ok || res.type === 'opaqueredirect')) return res;
+
+  const cached = (await cache.match(url.href, { ignoreSearch: true }))
+    || (await cache.match(abs('./')))
+    || (await cache.match(abs('index.html')));
+  // Erro 4xx de uma página que não é o app: mostra o erro real.
+  if (res && res.status < 500 && !isShell(url)) return res;
+  return cached || res || network;
+}
+
+async function asset(event, request) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(request);
+  const update = fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(async (raw) => {
+    const res = await clean(raw);
+    if (res.status === 200) await cache.put(request.url, res.clone());
+    return res;
+  });
+  event.waitUntil(update.catch(() => {}));
+  if (cached) return cached;
+  return update.catch(async () => (await cache.match(request, { ignoreSearch: true })) || Response.error());
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (!url.href.startsWith(self.registration.scope) || request.headers.has('range')) return;
+  url.hash = '';
+  event.respondWith(request.mode === 'navigate' ? navigate(event, url) : asset(event, request));
+});
