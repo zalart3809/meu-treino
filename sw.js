@@ -1,5 +1,5 @@
 // Mude VERSION a cada publicação para renovar todo o cache.
-const VERSION = '4';
+const VERSION = '5';
 const PREFIX = 'meu-treino-';
 const CACHE = PREFIX + VERSION;
 const NAV_TIMEOUT = 2500;
