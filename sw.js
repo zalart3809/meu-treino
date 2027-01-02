@@ -1,5 +1,5 @@
 // Mude VERSION a cada publicação para renovar todo o cache.
-const VERSION = '6';
+const VERSION = '7';
 const PREFIX = 'meu-treino-';
 const CACHE = PREFIX + VERSION;
 const NAV_TIMEOUT = 2500;
@@ -104,4 +104,22 @@ self.addEventListener('fetch', (event) => {
   if (!url.href.startsWith(self.registration.scope) || request.headers.has('range')) return;
   url.hash = '';
   event.respondWith(request.mode === 'navigate' ? navigate(event, url) : asset(event, request));
+});
+
+// Fim do descanso, vindo do servidor de avisos. O iPhone exige mostrar uma notificação a cada aviso.
+self.addEventListener('push', (event) => {
+  event.waitUntil((async () => {
+    const r = await (await caches.open('aviso')).match(abs('_aviso')).catch(() => null);
+    const body = r ? await r.text() : '';
+    const antes = await self.registration.getNotifications().catch(() => []);
+    await self.registration.showNotification('Descanso acabou', { body: body || 'Hora da próxima série', tag: 'descanso-' + Date.now(), icon: abs('icon-192.png'), badge: abs('icon-192.png'), vibrate: [600, 200, 600, 200, 900] });
+    antes.forEach((n) => n.close());
+  })());
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const l = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    return l.length ? l[0].focus() : self.clients.openWindow(abs('./'));
+  })());
 });
