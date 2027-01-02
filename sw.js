@@ -1,11 +1,12 @@
 // Mude VERSION a cada publicação para renovar todo o cache.
-const VERSION = '1';
+const VERSION = '2';
 const PREFIX = 'meu-treino-';
 const CACHE = PREFIX + VERSION;
 const NAV_TIMEOUT = 2500;
 
 const ESSENTIAL = ['./', 'index.html', 'plano.js'];
-const EXTRA = ['manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+const LEITOR = 'leitor-laudo-1'; // leitor de fotos: pesado e fixo, guardado no primeiro uso
+const EXTRA = ['laudo.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 const abs = (path) => new URL(path, self.registration.scope).href;
 const isShell = (url) => {
@@ -70,6 +71,14 @@ async function navigate(event, url) {
 }
 
 async function asset(event, request) {
+  if (/\/(tesseract[\w.-]*|por\.traineddata\.gz)$/.test(request.url)) {
+    const guardado = await caches.open(LEITOR);
+    const ok = await guardado.match(request.url);
+    if (ok) return ok;
+    const novo = await clean(await fetch(request.url, { credentials: 'same-origin' }));
+    if (novo.status === 200) await guardado.put(request.url, novo.clone()).catch(() => {});
+    return novo;
+  }
   const cache = await caches.open(CACHE);
   const cached = await cache.match(request);
   const update = fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(async (raw) => {
