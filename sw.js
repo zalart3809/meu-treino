@@ -1,10 +1,12 @@
 // Mude VERSION a cada publicação para renovar todo o cache.
-const VERSION = '2';
+const VERSION = '3';
 const PREFIX = 'meu-treino-';
 const CACHE = PREFIX + VERSION;
 const NAV_TIMEOUT = 2500;
 
-const ESSENTIAL = ['./', 'index.html', 'plano.js'];
+const ESSENTIAL = ['./', 'index.html', 'plano.js', 'exercicios.js'];
+const FOTOS = 'fotos-exercicios-1'; // troque o número se trocar alguma foto
+const LISTA = ['ex-abdominal-com-roda-ab-wheel.jpg', 'ex-abdominal-maquina-com-carga.jpg', 'ex-abdominal-na-polia-alta.jpg', 'ex-abdominal-reverso-no-banco.jpg', 'ex-agachamento-hack.jpg', 'ex-agachamento-smith.jpg', 'ex-cadeira-extensora.jpg', 'ex-cadeira-flexora.jpg', 'ex-crucifixo-crossover.jpg', 'ex-crucifixo-inverso-maquina.jpg', 'ex-desenvolvimento-de-ombro-maquina.jpg', 'ex-elevacao-de-joelhos-com-retroversao.jpg', 'ex-elevacao-lateral-halteres.jpg', 'ex-elevacao-lateral-maquina.jpg', 'ex-elevacao-lateral-no-cabo.jpg', 'ex-elevacao-pelvica-maquina.jpg', 'ex-encolhimento-com-halteres.jpg', 'ex-leg-press-45.jpg', 'ex-mesa-flexora.jpg', 'ex-pallof-press-na-polia.jpg', 'ex-panturrilha-em-pe.jpg', 'ex-panturrilha-sentado.jpg', 'ex-prancha-abdominal.jpg', 'ex-pulldown-bracos-estendidos.jpg', 'ex-puxada-alta-neutra.jpg', 'ex-puxada-alta-pronada.jpg', 'ex-remada-articulada.jpg', 'ex-remada-baixa-neutra.jpg', 'ex-remada-unilateral-maquina.jpg', 'ex-rosca-direta-barra-w.jpg', 'ex-rosca-inclinada-halteres.jpg', 'ex-rosca-inversa-barra-w.jpg', 'ex-rosca-martelo.jpg', 'ex-rosca-scott-maquina.jpg', 'ex-stiff-terra-romeno.jpg', 'ex-supino-inclinado-halteres.jpg', 'ex-supino-inclinado-smith.jpg', 'ex-supino-reto-maquina.jpg', 'ex-triceps-barra-reta-na-polia.jpg', 'ex-triceps-corda.jpg', 'ex-triceps-frances-na-polia.jpg'];
 const LEITOR = 'leitor-laudo-1'; // leitor de fotos: pesado e fixo, guardado no primeiro uso
 const EXTRA = ['laudo.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
@@ -32,6 +34,9 @@ self.addEventListener('install', (event) => {
     await Promise.all(ESSENTIAL.map((p) => precache(cache, p)));
     // A falta de um ícone não deve impedir o uso offline.
     await Promise.all(EXTRA.map((p) => precache(cache, p).catch(() => {})));
+    // Fotos: baixa o que falta sem segurar a instalação por erro.
+    const fotos = await caches.open(FOTOS);
+    await Promise.all(LISTA.map(async (p) => { if (!(await fotos.match(abs(p)))) await precache(fotos, p).catch(() => {}); }));
     await self.skipWaiting();
   })());
 });
@@ -71,8 +76,9 @@ async function navigate(event, url) {
 }
 
 async function asset(event, request) {
-  if (/\/(tesseract[\w.-]*|por\.traineddata\.gz)$/.test(request.url)) {
-    const guardado = await caches.open(LEITOR);
+  const foto = /\/ex-[\w-]+\.jpg$/.test(request.url);
+  if (foto || /\/(tesseract[\w.-]*|por\.traineddata\.gz)$/.test(request.url)) {
+    const guardado = await caches.open(foto ? FOTOS : LEITOR);
     const ok = await guardado.match(request.url);
     if (ok) return ok;
     const novo = await clean(await fetch(request.url, { credentials: 'same-origin' }));
